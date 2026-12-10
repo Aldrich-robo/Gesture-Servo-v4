@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEURORADAR // HUD</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@500;700&display=swap');
+
+        :root {
+            --bg-color: #02060a;
+            --primary-cyan: #00e5ff;
+            --primary-green: #00ff41;
+            --accent-amber: #ffb300;
+            --danger-red: #ff0033;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--primary-cyan);
+            font-family: 'Share Tech Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-y: auto;
+            /* Latar belakang Dot Matrix */
+            background-image: radial-gradient(var(--primary-cyan) 0.5px, transparent 0.5px);
+            background-size: 20px 20px;
+            background-position: 0 0;
+        }
+
+        /* Efek Grid Bergaris di belakang */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 229, 255, 0.05) 1px, transparent 1px);
+            background-size: 100px 100px;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        #header {
+            width: 100%;
+            text-align: center;
+            padding: 15px 0;
+            border-bottom: 2px solid var(--primary-cyan);
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.3);
+            font-family: 'Orbitron', sans-serif;
+            letter-spacing: 3px;
+            font-size: 20px;
+            color: #fff;
+            text-shadow: 0 0 10px var(--primary-cyan);
+            box-sizing: border-box;
+            background: rgba(0, 20, 30, 0.8);
+        }
+
+        #main-container {
+            display: flex;
+            flex-direction: row;
+            width: 95%;
+            max-width: 1200px;
+            margin-top: 20px;
+            margin-bottom: 20px;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        /* --- KAMERA & HUD --- */
+        #camera-box {
+            position: relative;
+            flex: 2;
+            min-width: 300px;
+            height: 60vh;
+            border: 2px solid var(--primary-green);
+            border-radius: 2px;
+            overflow: hidden;
+            background: #000;
+            box-shadow: inset 0 0 30px rgba(0, 255, 65, 0.2), 0 0 15px rgba(0, 255, 65, 0.3);
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            opacity: 0.7;
+            filter: contrast(1.2) saturate(0.5) sepia(0.2) hue-rotate(90deg); /* Efek kamera tactical */
+        }
+
+        canvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            transform: scaleX(-1);
+        }
+
+        /* HUD Overlay di atas kamera */
+        .hud-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            box-sizing: border-box;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top, .hud-bottom {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--primary-cyan);
+            text-shadow: 0 0 5px var(--primary-cyan);
+            letter-spacing: 1px;
+        }
+
+        .hud-center {
+            text-align: center;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--primary-green);
+            text-shadow: 0 0 15px var(--primary-green);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .hud-center.active { opacity: 1; }
+        .hud-center span { font-size: 14px; display: block; color: var(--accent-amber); text-shadow: 0 0 10px var(--accent-amber); margin-top: 5px;}
+
+        /* Garis Scanline & Crosshair */
+        .scanline {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 2px;
+            background: var(--primary-green);
+            box-shadow: 0 0 10px var(--primary-green), 0 0 20px var(--primary-green);
+            opacity: 0.6;
+            animation: scan 2.5s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes scan {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+
+        .crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 40px; height: 40px;
+            transform: translate(-50%, -50%);
+            border: 1px solid rgba(0, 229, 255, 0.3);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        .crosshair::before, .crosshair::after {
+            content: ''; position: absolute; background: var(--primary-cyan);
+        }
+        .crosshair::before { top: 50%; left: -10px; width: 60px; height: 1px; }
+        .crosshair::after { top: -10px; left: 50%; width: 1px; height: 60px; }
+
+        /* --- TERMINAL --- */
+        #terminal {
+            flex: 1;
+            min-width: 300px;
+            height: 60vh;
+            border: 1px solid var(--primary-cyan);
+            padding: 15px;
+            background: rgba(0, 15, 25, 0.7);
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            backdrop-filter: blur(5px);
+        }
+
+        .log-title {
+            border-bottom: 1px solid var(--primary-cyan);
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            font-family: 'Orbitron', sans-serif;
+            color: var(--primary-cyan);
+            letter-spacing: 1px;
+        }
+
+        #logs {
+            flex: 1;
+            overflow-y: auto;
+            font-size: 12px;
+            line-height: 1.6;
+            margin-bottom: 15px;
+            color: #a0c0d0;
+        }
+
+        .log-entry { margin-bottom: 6px; }
+        .log-sys { color: var(--primary-green); }
+        .log-tx { color: var(--accent-amber); font-weight: bold; }
+        .log-err { color: var(--danger-red); text-shadow: 0 0 5px var(--danger-red); }
+
+        #controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .status-box {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            border: 1px dashed var(--primary-cyan);
+            padding: 8px;
+            color: var(--primary-cyan);
+        }
+
+        button {
+            background: rgba(0, 229, 255, 0.1);
+            border: 1px solid var(--primary-cyan);
+            color: var(--primary-cyan);
+            padding: 12px;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        button:hover, button:active {
+            background: var(--primary-cyan);
+            color: #000;
+            box-shadow: 0 0 20px var(--primary-cyan);
+        }
+
+        @media (max-width: 768px) {
+            #main-container { flex-direction: column; width: 100%; padding: 10px; box-sizing: border-box;}
+            #camera-box, #terminal { height: 45vh; min-width: 100%; }
+            .hud-center { font-size: 18px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">NEURORADAR // TACTICAL HUD</div>
+
+    <div id="main-container">
+        <div id="camera-box">
+            <!-- HUD Elements -->
+            <div class="hud-overlay">
+                <div class="hud-top">
+                    <span>CAM.01 // OPTICAL</span>
+                    <span id="fps-counter">FPS: 60</span>
+                </div>
+                <div class="hud-center" id="hud-gesture-display">
+                    GESTURE: NONE
+                    <span id="hud-servo-display">SERVO: WAITING</span>
+                </div>
+                <div class="hud-bottom">
+                    <span id="hud-coord">X: 0.00 Y: 0.00</span>
+                    <span>SYS.VER: 6.0</span>
+                </div>
+            </div>
+            
+            <div class="crosshair"></div>
+            <div class="scanline"></div>
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div id="terminal">
+            <div class="log-title">> SYSTEM_LOGS [UPLINK]</div>
+            <div id="logs">
+                <div class="log-entry log-sys">> Init Neural Network...</div>
+            </div>
+            
+            <div id="controls">
+                <div class="status-box">
+                    <span>STATUS:</span>
+                    <span id="status-text" style="color: var(--danger-red);">DISCONNECTED</span>
+                </div>
+                <button id="connectBtn">INITIATE UPLINK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <script>
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const logsDiv = document.getElementById('logs');
+        const statusText = document.getElementById('status-text');
+        const connectBtn = document.getElementById('connectBtn');
+        
+        // HUD Elements
+        const hudGesture = document.getElementById('hud-gesture-display');
+        const hudServo = document.getElementById('hud-servo-display');
+        const hudCoord = document.getElementById('hud-coord');
+        const fpsCounter = document.getElementById('fps-counter');
+
+        // BLE Variables
+        const SERVICE_UUID = "19b10000-e8f2-537e-4f6c-d104768a1214";
+        const CHARACTERISTIC_UUID = "19b10001-e8f2-537e-4f6c-d104768a1214";
+        let bluetoothDevice = null, commandCharacteristic = null, isConnected = false;
+
+        // State
+        let lastGesture = "NONE";
+        let currentGesture = "NONE";
+        let lastFrameTime = performance.now();
+        let frameCount = 0;
+
+        // Pemetaan Gestur ke Aksi Servo (Tampilan HUD)
+        const servoActions = {
+            "OPEN_PALM": "AUTO SWEEP (0-180)",
+            "CLOSED_FIST": "STANDBY / HALT",
+            "POINTING_UP": "TARGET LOCK: 0 DEG",
+            "VICTORY": "TARGET LOCK: 180 DEG",
+            "I_LOVE_YOU": "TARGET LOCK: 90 DEG"
+        };
+
+        function log(message, type = 'sys') {
+            const div = document.createElement('div');
+            div.className = `log-entry log-${type}`;
+            const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+            div.innerText = `[${time}] ${message}`;
+            logsDiv.appendChild(div);
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+
+        // BLE Logic
+        connectBtn.addEventListener('click', async () => {
+            try {
+                log("Requesting BLE Device...", "sys");
+                bluetoothDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'NEURORADAR-ESP32' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                bluetoothDevice.addEventListener('gattserverdisconnected', onDisconnected);
+                const server = await bluetoothDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                commandCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+                isConnected = true;
+                statusText.innerText = "ONLINE";
+                statusText.style.color = "var(--primary-green)";
+                connectBtn.innerText = "TERMINATE UPLINK";
+                connectBtn.onclick = () => { bluetoothDevice.gatt.disconnect(); };
+                log("UPLINK ESTABLISHED TO ESP32", "sys");
+
+            } catch (error) {
+                log(`BLE Error: ${error.message}`, "err");
+            }
+        });
+
+        function onDisconnected() {
+            isConnected = false;
+            statusText.innerText = "DISCONNECTED";
+            statusText.style.color = "var(--danger-red)";
+            connectBtn.innerText = "INITIATE UPLINK";
+            connectBtn.onclick = location.reload();
+            log("WARNING: CONNECTION LOST", "err");
+            resetHUD();
+        }
+
+        async function sendCommand(gesture) {
+            if (!isConnected || !commandCharacteristic) return;
+            try {
+                const encoder = new TextEncoder();
+                await commandCharacteristic.writeValue(encoder.encode(gesture));
+                log(`TX >> ${gesture}`, "tx");
+            } catch (e) {
+                log(`TX Error: ${e.message}`, "err");
+            }
+        }
+
+        // Gesture Logic
+        function getDistance(p1, p2) {
+            return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+        }
+
+        function detectGesture(landmarks) {
+            const isFingerOpen = (tip, pip) => getDistance(landmarks[0], landmarks[tip]) > getDistance(landmarks[0], landmarks[pip]);
+            let indexOpen = isFingerOpen(8, 6), middleOpen = isFingerOpen(12, 10), ringOpen = isFingerOpen(16, 14), pinkyOpen = isFingerOpen(20, 18);
+            let thumbOpen = getDistance(landmarks[4], landmarks[5]) > getDistance(landmarks[2], landmarks[5]);
+
+            if (indexOpen && middleOpen && ringOpen && pinkyOpen) return "OPEN_PALM";
+            if (!indexOpen && !middleOpen && !ringOpen && !pinkyOpen) return "CLOSED_FIST";
+            if (indexOpen && !middleOpen && !ringOpen && !pinkyOpen && !thumbOpen) return "POINTING_UP";
+            if (indexOpen && middleOpen && !ringOpen && !pinkyOpen) return "VICTORY";
+            if (thumbOpen && indexOpen && !middleOpen && !ringOpen && pinkyOpen) return "I_LOVE_YOU";
+            return "NONE";
+        }
+
+        function updateHUD(gesture) {
+            if (gesture !== "NONE") {
+                hudGesture.classList.add('active');
+                hudGesture.childNodes[0].nodeValue = `TGT: ${gesture}`;
+                hudServo.innerText = `ACTION: ${servoActions[gesture] || "PROCESSING..."}`;
+            } else {
+                hudGesture.classList.remove('active');
+                hudServo.innerText = "SCANNING FOR TARGET...";
+            }
+        }
+
+        function resetHUD() {
+            hudGesture.classList.remove('active');
+            hudServo.innerText = "SYSTEM OFFLINE";
+            lastGesture = "NONE";
+        }
+
+        // Render Loop
+        function onResults(results) {
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // Hitung FPS
+            frameCount++;
+            let now = performance.now();
+            if (now - lastFrameTime > 1000) {
+                fpsCounter.innerText = `FPS: ${frameCount}`;
+                frameCount = 0;
+                lastFrameTime = now;
+            }
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // Update Koordinat HUD
+                let centerX = landmarks[9].x.toFixed(2);
+                let centerY = landmarks[9].y.toFixed(2);
+                hudCoord.innerText = `X: ${centerX} Y: ${centerY}`;
+
+                // Gambar visual HUD di tangan
+                canvasCtx.strokeStyle = '#00e5ff';
+                canvasCtx.lineWidth = 1.5;
+                canvasCtx.shadowBlur = 8;
+                canvasCtx.shadowColor = '#00e5ff';
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS);
+                
+                // Titik Sendi
+                canvasCtx.fillStyle = '#00ff41';
+                for (const point of landmarks) {
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(point.x * canvasElement.width, point.y * canvasElement.height, 2, 0, 2 * Math.PI);
+                    canvasCtx.fill();
+                }
+
+                // Gambar Bounding Box (Kotak Target)
+                let minX = 1, minY = 1, maxX = 0, maxY = 0;
+                for(let p of landmarks) {
+                    if(p.x < minX) minX = p.x;
+                    if(p.y < minY) minY = p.y;
+                    if(p.x > maxX) maxX = p.x;
+                    if(p.y > maxY) maxY = p.y;
+                }
+                
+                // Bikin kotak target
+                let boxW = (maxX - minX) * canvasElement.width;
+                let boxH = (maxY - minY) * canvasElement.height;
+                let boxX = minX * canvasElement.width;
+                let boxY = minY * canvasElement.height;
+                
+                canvasCtx.strokeStyle = '#ffb300'; // Warna Amber untuk target
+                canvasCtx.shadowColor = '#ffb300';
+                canvasCtx.strokeRect(boxX - 15, boxY - 15, boxW + 30, boxH + 30);
+
+                // Deteksi Gestur
+                currentGesture = detectGesture(landmarks);
+                if (currentGesture !== lastGesture) {
+                    updateHUD(currentGesture);
+                    if (currentGesture !== "NONE") {
+                        log(`TGT_LOCK: ${currentGesture}`, "tx");
+                        sendCommand(currentGesture);
+                    }
+                    lastGesture = currentGesture;
+                }
+            } else {
+                if (lastGesture !== "NONE") {
+                    updateHUD("NONE");
+                    lastGesture = "NONE";
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        // Inisialisasi Kamera & AI
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+        }});
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 1280, height: 720
+        });
+        camera.start();
+        
+        // Animasi teks terminal buat pemanasan
+        setTimeout(() => log("OPTICAL SENSOR ACTIVE", "sys"), 1000);
+        setTimeout(() => log("AWAITING TARGET ACQUISITION...", "sys"), 2000);
+
+    </script>
+</body>
+</html>
